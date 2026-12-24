@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>하늘 공사장</title>
+<meta name="claude:search" content="터치로 즐기는 3D 점프 타워 게임. 사실적인 조명과 재질의 안개 낀 고층 공사장을 안전모 쓴 어린이가 철골, 콘크리트 판, 발판을 밟고 끝없이 올라간다. 랜덤으로 생기는 층, 움직이는 발판, 회전 막대, 진자 장애물, 체크포인트와 3분 도전이 있는 점프맵(obby, 타워) 게임.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fff;--hi:#ff7a1a;--line:#ffffff40}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#26323a;color:var(--ink);font:500 16px/1.45 "Gothic A1",system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+h1,h2,.num{font-family:"Black Han Sans","Gothic A1",sans-serif;font-weight:400;line-height:1.05;margin:0}
+canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100lvh;display:block}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="cv"></canvas>
+
+<style>
+.sheet{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:28px 20px 22px;background:linear-gradient(#10202a99,#10202a00 32%,#10202a00 42%,#10202ad9 78%);overflow-y:auto}
+.sheet h1{font-size:clamp(46px,14vw,84px);text-shadow:0 3px 22px #0b161d80}
+.sheet p{margin:8px 0 0;max-width:22em;text-shadow:0 1px 8px #0b161dcc}
+.pick{width:100%;max-width:520px;margin:auto auto 0}
+.who{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+.who span{flex:1;font-weight:700}
+.who button{width:46px;height:46px;border-radius:50%;background:var(--c);border:3px solid #ffffff55}
+.who button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 4px #ffffff55}
+.modes{display:grid;gap:8px}
+.modes button{display:grid;grid-template-columns:1fr auto;text-align:left;align-items:center;gap:2px 12px;padding:11px 16px;border-radius:12px;background:#16262fd9;min-height:60px}
+.modes button:first-child{background:var(--hi);color:#1c0d02}
+.modes b{font-size:19px;font-weight:800}.modes small{font-size:14px;grid-column:1}.modes i{font-style:normal;font-weight:700;font-size:15px;grid-column:2;grid-row:1/3}
+@media (max-height:480px){.sheet{padding:14px 24px;flex-direction:row;gap:24px;background:linear-gradient(90deg,#10202a80,#10202a00 45%,#10202ab3 60%)}.pick{max-width:400px;margin:auto 0}.sheet h1{font-size:52px}}
+</style>
+<section class="sheet" id="menu">
+ <div><h1>하늘 공사장</h1><p>철골을 밟고 구름 위까지. 타워는 끝이 없고, 할 때마다 새로 지어집니다.</p></div>
+ <div class="pick">
+  <div class="who" id="who"><span>안전모 색 고르기</span></div>
+  <div class="modes" id="modes"></div>
+ </div>
+</section>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud button{pointer-events:auto}
+.top{position:absolute;top:14px;left:18px;right:14px;display:flex;align-items:flex-start;gap:8px;text-shadow:0 1px 8px #0b161dcc}
+.top>div{flex:1}
+#fl{font-size:46px}#mt{font-weight:700;font-size:15px}
+#tm{font-size:30px;padding-top:7px;margin-right:6px}
+.ic{width:46px;height:46px;border-radius:12px;background:#16262f99;display:grid;place-items:center}
+.ic svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#jump{position:absolute;right:22px;bottom:34px;width:112px;height:112px;border-radius:50%;background:#ff7a1ad9;border:3px solid #ffffff8c;color:#1c0d02;font-weight:800;font-size:20px;touch-action:none}
+#jump.on{background:#ffa25c;transform:scale(.95)}
+#stick{position:absolute;width:124px;height:124px;margin:-62px;border-radius:50%;border:3px solid #ffffff80;background:#16262f4d;left:92px;bottom:92px;top:auto}
+#stick{margin:0 0 -62px -62px}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ffffffd9}
+#msg{position:absolute;left:0;right:0;top:23%;text-align:center;font-size:34px;text-shadow:0 2px 14px #0b161d;opacity:0;transition:opacity .3s}
+#fade{position:fixed;inset:0;background:#e9eef0;opacity:0;pointer-events:none}
+.dlg{position:fixed;inset:0;display:grid;place-items:center;background:#10202a99;padding:20px;overflow:auto}
+.dlg>div{width:100%;max-width:360px;display:grid;gap:10px;text-align:center}
+.dlg h2{font-size:60px}.dlg p{margin:0 0 10px;font-weight:700}
+.dlg button{min-height:54px;border-radius:12px;background:#16262f;font-weight:800;font-size:17px}
+.dlg button:first-of-type{background:var(--hi);color:#1c0d02}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;background:#26323a;text-align:center}#load .num{font-size:52px}#load p{margin:0}#load>div:last-child{width:min(70vw,320px);height:6px;border-radius:3px;background:#ffffff2e;overflow:hidden;margin:6px auto}#load i{display:block;height:100%;width:0;background:var(--hi);transition:width .2s}
+#err{position:fixed;inset:0;display:grid;place-items:center;padding:30px;background:#1c2b33;text-align:center}
+</style>
+<div id="fade"></div>
+<div id="hud" hidden>
+ <div class="top"><div><div class="num" id="fl">0층</div><div id="mt">0 m</div></div>
+  <div class="num" id="tm" style="flex:none"></div>
+  <button class="ic" id="snd" aria-label="소리 켜고 끄기"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="wav" d="M17 9a4 4 0 010 6M19.500 6.500a8 8 0 010 11"/></svg></button>
+  <button class="ic" id="pau" aria-label="잠깐 멈추기"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
+ <div class="num" id="msg" role="status"></div>
+ <div id="stick"><div id="knob"></div></div>
+ <button id="jump">점프</button>
+</div>
+<div class="dlg" id="pause" hidden><div><h2>잠깐 쉬기</h2><p>화면 오른쪽을 밀면 카메라가 돌아가요</p><button id="go">계속하기</button><button id="ql">그래픽: 자동</button><button id="quit">그만하고 기록 보기</button></div></div>
+<div class="dlg" id="end" hidden><div><h2 id="ef"></h2><p id="et"></p><button id="same">같은 타워 다시 하기</button><button id="fresh">새 타워 짓기</button><button id="home">처음 화면</button></div></div>
+<div id="load"><div class="num">하늘 공사장</div><p>현장을 짓는 중이에요</p><div><i id="bar"></i></div></div>
+<div id="err" hidden><p id="errt"></p></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+{
+const $=i=>document.getElementById(i);
+const fail=t=>{$('err').hidden=false;$('errt').textContent=t};
+const {sin,cos,abs,min,max,floor,PI,hypot,atan2,sqrt,exp,random}=Math;
+const clamp=(v,a,b)=>min(b,max(a,v)), mix=(a,b,t)=>a+(b-a)*t;
+const angd=(a,b)=>atan2(sin(a-b),cos(a-b));
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+
+/* ---------- 저장 ---------- */
+const HATS=[['주황','#ff7a1a','#ff7420'],['파랑','#2f7fe0','#3f86ff'],['초록','#35a853','#55c060'],['분홍','#f0609e','#ff6aa8']];
+const MODES=[['easy','편하게 오르기','떨어져도 마지막 층에서 다시'],['time','3분 도전','황금 너트를 먹으면 5초 추가'],['hell','지옥 모드','체크포인트 없음. 떨어지면 처음부터']];
+let save={hat:0,mute:false,best:{}};
+try{save=Object.assign(save,JSON.parse(localStorage.getItem('sky-site')||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem('sky-site',JSON.stringify(save))}catch(e){}};
+
+/* ---------- 타워 설계 (seed로 항상 같은 타워) ---------- */
+const PER=9;            // 한 층의 발판 수
+let specs=[],R,genY,genA,genLen,genFloor;
+function resetGen(seed){R=rng(seed);specs=[];genY=.35;genA=0;genLen=6;genFloor=0;
+  specs.push({k:'pad',a:0,r:7.6,y:.35,L:6,W:4.6,h:.35,fl:0,cp:true})}
+function addFloor(){
+  const f=++genFloor,d=min(1,(f-1)/14),r=(a,b)=>mix(a,b,R());
+  const theme=f<2?'mix':['mix','move','beam','crumble','spin','ball'][floor(R()*min(6,1+f))];
+  let nut=1+floor(R()*(PER-2));
+  for(let i=0;i<PER;i++){
+    let k=['slab','plank','grate','slab','plank'][floor(R()*5)],L=r(2.5,3.3)-d*.8,W=r(1.9,2.5)-d*.6,h=.28,o={};
+    const special=i%2===1;
+    let gap=r(1.0,1.5)+d*.75,rise=r(.55,.95)+d*.2;
+    if(theme==='beam'||(theme==='mix'&&R()<.12+d*.2)){k='beam';L=r(3.4,4.8);W=.62-d*.14;h=.36;gap*=.85}
+    if(special&&theme==='move'){k='grate';const ax=['x','z','y'][floor(R()*3)];
+      o.mv={ax,am:ax==='y'?.9:ax==='x'?.8:1.5,sp:r(.9,1.2)+d*.7,ph:r(0,6.28)};L=max(L,2.3);W=max(W,1.9);gap=ax==='x'?r(1.3,1.5):r(1,1.4);rise=.6}
+    if(special&&theme==='crumble'){k='plank';o.cr=1}
+    if(special&&i%4===1&&theme==='spin'){k='disc';L=W=4.8;h=.4;o.spin=(R()<.5?-1:1)*(r(1.0,1.3)+d*.9);gap=r(1,1.3);rise=.6}
+    if(special&&i%4===1&&theme==='ball'){k='slab';L=4.4;W=1.9;o.ball={sp:r(1.5,1.8)+d*.6,ph:r(0,6.28)};gap=r(1,1.3)}
+    place(k,L,W,h,gap,rise,r(-.5,.5)*(.4+d),f-1,o);
+    if(i===nut&&!o.ball&&!o.spin)specs[specs.length-1].nut=true;
+  }
+  place('pad',4.8,3.4,.35,1.2,.7,0,f,{cp:true});
+}
+function place(k,L,W,h,gap,rise,dr,fl,o){
+  const r=7.6+dr;genA+=(genLen/2+gap+L/2)/7.6;genY+=rise;genLen=L;
+  specs.push(Object.assign({k,a:genA,r,y:genY,L,W,h,fl},o));
+}
+const need=n=>{while(specs.length<=n+30)addFloor()};
+
+/* ---------- 상태 ---------- */
+const P={x:7.6,y:.35,z:0,vx:0,vy:0,vz:0,on:null,yaw:0,coy:0,buf:0,knock:0,air:0,run:0,land:0};
+const G={mode:'easy',state:'menu',t:0,left:180,seed:1,cp:0,idx:0,top:0,maxY:0,nuts:0,falls:0,dead:0};
+const cam={yaw:0,pitch:.46,hold:0,shake:0,x:0,y:3,z:0,ty:0};
+const inp={x:0,y:0};
+const live=new Map(); // idx -> 발판(현재 위치 포함)
+const CORE=3.55,PR=.28,PH=1.7,GRAV=24,JUMP=9.7,SPEED=5.6;
+
+function makeLive(i){const s=specs[i],q={i,s,got:false,fall:0,px:0,py:0,pz:0,x:0,y:s.y,z:0,th:atan2(-cos(s.a),-sin(s.a)),vy:0};
+  q.c=cos(q.th);q.n=sin(q.th);poseLive(q,G.t);q.px=q.x;q.py=q.y;q.pz=q.z;return q}
+function poseLive(q,t){const s=q.s;let r=s.r,a=s.a,y=s.y,ox=0;
+  if(s.mv){const w=sin(t*s.mv.sp+s.mv.ph)*s.mv.am;if(s.mv.ax==='z')r+=w;else if(s.mv.ax==='y')y+=w;else ox=w}
+  if(q.fall>.85)y-=12*(q.fall-.85)**2;
+  q.x=cos(a)*r+ox*q.c;q.z=sin(a)*r-ox*q.n;q.y=y}
+function windowLive(){
+  let lo=max(0,G.idx-13),hi=G.idx+20;need(hi);
+  for(const [i,q] of live)if(i<lo||i>hi){if(q.g)dropMesh(q);live.delete(i)}
+  for(let i=lo;i<=hi;i++)if(!live.has(i))live.set(i,makeLive(i));
+}
+const ev=[];  // 소리·효과용 이벤트
+function spawn(i){need(i);const s=specs[i];G.idx=i;windowLive();
+  const back=i===0?1.8:0;P.x=cos(s.a)*s.r+sin(s.a)*back;P.z=sin(s.a)*s.r-cos(s.a)*back;P.y=s.y+.02;P.vx=P.vy=P.vz=0;P.on=null;P.air=0;P.knock=0;
+  P.yaw=cam.yaw=atan2(-sin(s.a),cos(s.a));cam.hold=0;cam.snap=true;for(const q of live.values())q.fall=0}
+function begin(mode,seed){for(const q of live.values())if(q.g)dropMesh(q);live.clear();
+  Object.assign(G,{mode,seed,state:'play',t:0,clock:0,left:180,cp:0,idx:0,top:0,maxY:0,nuts:0,falls:0,dead:0});resetGen(seed);spawn(0)}
+
+function die(){if(G.dead)return;G.dead=.9;G.falls++;ev.push('fall')}
+function step(h){
+  G.t+=h;
+  for(const q of live.values()){q.px=q.x;q.py=q.y;q.pz=q.z;
+    if(q.fall>0){q.fall+=h;if(q.fall>4)q.fall=0}
+    poseLive(q,G.t)}
+  if(G.state!=='play')return;
+  G.clock+=h;
+  if(G.mode==='time'){G.left-=h;if(G.left<=0){G.left=0;finish();return}}
+  if(G.dead){const was=G.dead;G.dead-=h;if(was>.45&&G.dead<=.45)spawn(G.mode==='hell'?0:G.cp);if(G.dead<0)G.dead=0;if(was>.45){P.vy-=GRAV*h*.5;P.y+=P.vy*h}return}
+  // 움직이는 발판에 실려 가기
+  if(P.on){P.x+=P.on.x-P.on.px;P.z+=P.on.z-P.on.pz;P.y+=P.on.y-P.on.py}
+  const fx=sin(cam.yaw),fz=cos(cam.yaw);let wx=fx*inp.y-fz*inp.x,wz=fz*inp.y+fx*inp.x;
+  const m=hypot(wx,wz);if(m>1){wx/=m;wz/=m}
+  P.knock=max(0,P.knock-h);
+  const ac=(P.on?55:30)*(P.knock?.12:1)*h,dx=wx*SPEED-P.vx,dz=wz*SPEED-P.vz,dl=hypot(dx,dz);
+  if(dl>0){const k=min(1,ac/dl);P.vx+=dx*k;P.vz+=dz*k}
+  if(m>.1)P.yaw+=angd(atan2(wx,wz),P.yaw)*min(1,h*14);
+  P.coy=P.on?.12:max(0,P.coy-h);P.buf=max(0,P.buf-h);P.land=max(0,P.land-h);
+  if(P.buf>0&&P.coy>0){P.vy=JUMP;P.on=null;P.coy=P.buf=0;ev.push('jump')}
+  if(!P.on){P.vy=max(-32,P.vy-GRAV*h);P.air+=h}else P.vy=0;
+  const y0=P.y,wasOn=P.on,vy0=P.vy;P.x+=P.vx*h;P.z+=P.vz*h;P.y+=P.vy*h;P.on=null;
+  // 가운데 건물
+  const e=CORE+PR;if(abs(P.x)<e&&abs(P.z)<e){if(abs(P.x)>abs(P.z)){P.x=e*Math.sign(P.x);P.vx=0}else{P.z=e*Math.sign(P.z);P.vz=0}}
+  for(const q of live.values()){const s=q.s;if(q.fall>.95||abs(q.y-P.y)>5)continue;
+    const ux=P.x-q.x,uz=P.z-q.z,lx=ux*q.c-uz*q.n,lz=ux*q.n+uz*q.c,hx=s.L/2,hz=s.W/2,round=s.k==='disc';
+    const foot=round?hypot(lx,lz)<hx+.14:abs(lx)<hx+.16&&abs(lz)<hz+.16;
+    if(foot&&P.vy<=.01&&(y0>=q.py-.34||wasOn===q)&&P.y<=q.y+(wasOn===q?.05:0)){
+      P.y=q.y;P.on=q;if(!wasOn){P.land=min(.22,.05-vy0*.012);ev.push(vy0<-6?'thud':'step')}P.vy=0;P.air=0;touch(q);
+    }else if(P.y<q.y-.34&&P.y+PH>q.y-s.h){
+      if(foot&&P.vy>0&&y0+PH<=q.py-s.h+.12){P.y=q.y-s.h-PH;P.vy=0;continue}
+      const ox=hx+PR-abs(lx),oz=hz+PR-abs(lz);
+      if(ox>0&&oz>0&&(!round||hypot(lx,lz)<hx+PR)){let sx=0,sz=0;if(ox<oz)sx=ox*Math.sign(lx||1);else sz=oz*Math.sign(lz||1);
+        P.x+=sx*q.c+sz*q.n;P.z+=-sx*q.n+sz*q.c}
+    }
+    if(s.spin&&!P.knock){const an=G.t*s.spin,bx=cos(an),bz=-sin(an),al=clamp(ux*bx+uz*bz,-2.15,2.15),nx=ux-al*bx,nz=uz-al*bz;
+      if(P.y<q.y+.55&&P.y>q.y-1&&hypot(nx,nz)<PR+.13&&abs(al)>.25){const v=Math.sign(al)*Math.sign(s.spin);hit(sin(an)*-v,-cos(an)*v,5.5)}}
+    if(s.ball&&!P.knock){const b=ballPos(q);if(hypot(P.x-b.x,P.z-b.z)<PR+.5&&b.y+.5>P.y&&b.y-.5<P.y+PH){const v=Math.sign(b.v)||1;hit(q.n*v,q.c*v,5.5)}}
+    if(s.nut&&!q.got&&hypot(P.x-q.x,P.z-q.z)<.75&&abs(P.y+.8-(q.y+.95))<1.1){q.got=true;G.nuts++;if(G.mode==='time')G.left+=5;ev.push('nut')}
+  }
+  if(P.y<=0){P.y=0;if(!G.idx&&!G.top&&hypot(P.x-7.6,P.z)<9){P.on=null;P.vy=0;P.coy=.12}else die()}
+  if(P.on)G.maxY=max(G.maxY,P.y);
+  if(G.mode==='hell'){if(P.vy<-31||P.y<=0&&G.top)die()}else if(P.y<specs[G.cp].y-3.2)die();
+  // 카메라: 손을 떼면 다음 발판 쪽으로 천천히
+  cam.hold=max(0,cam.hold-h);
+  if(!cam.hold){const nx=live.get(G.idx+1),a=atan2(P.z,P.x);let ty=atan2(-sin(a),cos(a));
+    if(nx){const d=hypot(nx.x-P.x,nx.z-P.z);if(d>1.2)ty+=clamp(angd(atan2(nx.x-P.x,nx.z-P.z),ty),-.6,.6)*.75}
+    cam.yaw+=angd(ty,cam.yaw)*min(1,h*2.4)}
+}
+const ballPos=q=>{const b=q.s.ball,w=G.t*b.sp+b.ph,an=sin(w)*.72,l=3.7,z=sin(an)*l;
+  return{an,v:cos(w),x:q.x+q.n*z,z:q.z+q.c*z,y:q.y+4.6-cos(an)*l}};
+function hit(x,z,p){P.vx=x*p;P.vz=z*p;P.vy=4.2;P.on=null;P.coy=0;P.knock=.45;cam.shake=.25;ev.push('clang')}
+function touch(q){const s=q.s;if(s.cr&&!q.fall){q.fall=.001;ev.push('creak')}
+  if(q.i!==G.idx){G.idx=q.i;windowLive()}
+  if(s.cp&&q.i>G.cp)G.cp=q.i;
+  if(s.cp&&s.fl>G.top){G.top=s.fl;ev.push('floor')}}
+function finish(){G.state='end';const key=save.hat+G.mode,old=save.best[key]||0,m=G.maxY;if(m>old){save.best[key]=m;store()}
+  $('ef').textContent=G.top+'층';
+  $('et').textContent=`높이 ${m.toFixed(1)} m · 황금 너트 ${G.nuts}개 · 추락 ${G.falls}번`+(m>old&&old?' · 새 기록!':'');
+  $('hud').hidden=true;$('end').hidden=false;release();ev.push('floor')}
+
+/* ---------- 그래픽 (gfx.js) ---------- */
+let gfx=null,dropMesh=q=>gfx&&gfx.dropMesh(q),release=()=>{inp.x=inp.y=0};
+self.tower={G,P,cam,inp,live,step,begin,ballPos,ev,goto:spawn,get specs(){return specs},get gfx(){return gfx},frame:(dt=.016)=>gfx.draw(dt)};
+const QN=['자동','최고','균형','빠름'];
+function quality(){$('ql').textContent='그래픽: '+QN[save.q||0];if(gfx)gfx.setQuality(save.q?3-save.q:2)}
+let last=0,slow=0,cnt=0;
+const loop=t=>{if(self.tower.stop)return;requestAnimationFrame(loop);const raw=(t-last)/1000||.016;last=t;const dt=min(.05,raw);
+  if(G.state!=='pause'&&G.state!=='end'){const n=Math.ceil(dt/.011);for(let i=0;i<n;i++)step(dt/n)}
+  if(!save.q&&raw<.3){slow+=raw;if(++cnt===40){if(slow/40>.0235)gfx.slower();slow=cnt=0}}
+  fx();gfx.draw(dt);hud()};
+
+/* ---------- 소리 ---------- */
+let ac=null,mas,windG;
+function audio(){if(ac){ac.resume?.();return}try{ac=new(self.AudioContext||self.webkitAudioContext)();mas=ac.createGain();mas.gain.value=save.mute?0:.7;mas.connect(ac.destination);
+  const b=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<d.length;i++){l=l*.97+(random()*2-1)*.03;d[i]=l*6}
+  audio.n=b;const s=ac.createBufferSource(),f=ac.createBiquadFilter();s.buffer=b;s.loop=true;f.type='bandpass';f.frequency.value=420;f.Q.value=.6;windG=ac.createGain();windG.gain.value=.05;s.connect(f).connect(windG).connect(mas);s.start()}catch(e){ac=null}}
+function tone(f,t0,d,g,type='sine',f2){const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+t0;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(mas);o.start(t);o.stop(t+d)}
+function puff(f,d,g){const s=ac.createBufferSource(),q=ac.createBiquadFilter(),a=ac.createGain(),t=ac.currentTime;s.buffer=audio.n;q.type='lowpass';q.frequency.value=f;a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(q).connect(a).connect(mas);s.start(t,random()*2,d)}
+const SFX={jump(){puff(900,.16,.5)},step(){puff(500,.09,.7)},thud(){puff(260,.22,1.4);tone(80,0,.15,.3,'sine',45)},clang(){for(const f of[310,742,1130,1890])tone(f,0,.6,.12)},creak(){tone(190,0,.28,.07,'sawtooth',120)},
+ nut(){tone(1180,0,.18,.2);tone(1770,.08,.35,.2)},floor(){[523,659,784,1046].forEach((f,i)=>tone(f,i*.09,.4,.18,'triangle'))},fall(){puff(700,.8,.9)}};
+let stepAt=0;
+function fx(){for(const e of ev.splice(0)){if(gfx){if(e==='thud'||e==='jump')gfx.burst(e);if(e==='clang')gfx.burst('spark')}if(ac&&!save.mute)SFX[e]();
+    if(e==='floor'&&G.state==='play')say(G.top+'층 도착!');if(e==='nut'&&G.mode==='time')say('+5초');if(e==='clang')try{navigator.vibrate?.(60)}catch(x){}}
+  if(ac&&P.on&&G.state==='play'&&P.run>stepAt+PI){stepAt=P.run;if(!save.mute)puff(P.on.s.k==='beam'||P.on.s.k==='grate'?1400:480,.07,.45)}
+  if(windG)windG.gain.value=.05+min(.12,P.y*.001)+min(.3,max(0,-P.vy-10)*.015)}
+let sayT;const say=t=>{$('msg').textContent=t;$('msg').style.opacity=1;clearTimeout(sayT);sayT=setTimeout(()=>$('msg').style.opacity=0,1400)};
+
+/* ---------- 화면 ---------- */
+const set=(i,t)=>{const e=$(i);if(e.textContent!==t)e.textContent=t};
+function hud(){set('fl',G.top+'층');set('mt',max(0,P.y).toFixed(0)+' m · 너트 '+G.nuts);
+  const s=G.mode==='time'?Math.ceil(G.left):floor(G.clock||0);set('tm',floor(s/60)+':'+String(s%60).padStart(2,'0'));$('tm').style.color=G.mode==='time'&&s<=20?'#ffb27a':'';
+  $('fade').style.opacity=G.dead?clamp(1-abs(G.dead-.45)/.4,0,1):0}
+function menu(){G.state='menu';for(const i of['hud','pause','end'])$(i).hidden=true;$('menu').hidden=false;
+  for(const q of live.values())if(q.g)dropMesh(q);live.clear();resetGen(floor(random()*1e9));spawn(0);
+  $('who').querySelectorAll('button').forEach(b=>b.remove());
+  HATS.forEach(([n,c],i)=>{const b=document.createElement('button');b.style.setProperty('--c',c);b.ariaLabel=n+' 안전모';b.setAttribute('aria-pressed',i===save.hat);b.onclick=()=>{save.hat=i;store();paint();best();[...$('who').querySelectorAll('button')].forEach((x,j)=>x.setAttribute('aria-pressed',i===j))};$('who').append(b)});
+  best()}
+function best(){$('modes').innerHTML=MODES.map(([k,n,d])=>{const m=save.best[save.hat+k];return`<button data-m="${k}"><b>${n}</b><small>${d}</small><i>${m?'최고 '+(+m).toFixed(0)+' m':''}</i></button>`}).join('');
+  $('modes').querySelectorAll('button').forEach(b=>b.onclick=()=>play(b.dataset.m,floor(random()*1e9)))}
+function play(m,seed){audio();for(const i of['menu','pause','end'])$(i).hidden=true;$('hud').hidden=false;release();begin(m,seed);stepAt=P.run;say(m==='time'?'3분 안에 높이!':'출발!')}
+const stop=()=>{if(G.state==='play'){G.state='pause';$('pause').hidden=false;release()}};
+$('pau').onclick=stop;$('go').onclick=()=>{G.state='play';$('pause').hidden=true};$('quit').onclick=()=>{$('pause').hidden=true;finish()};
+$('same').onclick=()=>play(G.mode,G.seed);$('fresh').onclick=()=>play(G.mode,floor(random()*1e9));$('home').onclick=menu;
+const mute=()=>{$('wav').style.display=save.mute?'none':'';if(ac)mas.gain.value=save.mute?0:.7};$('snd').onclick=()=>{save.mute=!save.mute;store();mute()};mute();
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();ac?.suspend?.()}else ac?.resume?.()});
+
+/* ---------- 조작 ---------- */
+const st=$('stick'),kn=$('knob'),jb=$('jump');let jid=null,cid=null,ox=0,oy=0,lx=0,ly=0;
+const home=()=>{st.style.left='92px';st.style.top='';st.style.bottom='92px';st.style.margin='';kn.style.transform=''};
+release=()=>{jid=cid=null;inp.x=inp.y=0;keys.clear();home();jb.classList.remove('on')};
+const keys=new Set();
+addEventListener('pointerdown',e=>{if(G.state!=='play'||e.target.closest('.ic'))return;
+  if(e.target===jb){P.buf=.13;jb.classList.add('on');e.preventDefault();return}
+  if(e.clientX<innerWidth*.5&&e.clientY>innerHeight*.3&&jid===null&&e.pointerType!=='mouse'){jid=e.pointerId;ox=clamp(e.clientX,66,innerWidth);oy=min(e.clientY,innerHeight-66);
+    st.style.left=ox+'px';st.style.top=oy+'px';st.style.bottom='auto';st.style.margin='-62px';move(e)}
+  else if(cid===null){cid=e.pointerId;lx=e.clientX;ly=e.clientY}});
+function move(e){if(e.pointerId===jid){let x=e.clientX-ox,y=e.clientY-oy;const l=hypot(x,y),k=l>50?50/l:1;x*=k;y*=k;kn.style.transform=`translate(${x}px,${y}px)`;
+    const m=min(1,l/42),dz=m<.18?0:m;inp.x=l?(e.clientX-ox)/l*dz:0;inp.y=l?-(e.clientY-oy)/l*dz:0}
+  else if(e.pointerId===cid){cam.yaw-=(e.clientX-lx)*.0065;cam.pitch=clamp(cam.pitch+(e.clientY-ly)*.004,-.1,1.1);lx=e.clientX;ly=e.clientY;cam.hold=1.8}}
+addEventListener('pointermove',move);
+const up=e=>{if(e.pointerId===jid){jid=null;inp.x=inp.y=0;home()}if(e.pointerId===cid)cid=null;jb.classList.remove('on')};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+addEventListener('contextmenu',e=>e.preventDefault());
+for(const n of['touchmove','gesturestart'])document.addEventListener(n,e=>{if(G.state==='play')e.preventDefault()},{passive:false});
+const K={KeyW:'u',ArrowUp:'u',KeyS:'d',ArrowDown:'d',KeyA:'l',ArrowLeft:'l',KeyD:'r',ArrowRight:'r'};
+const kb=()=>{inp.x=keys.has('r')-keys.has('l');inp.y=keys.has('u')-keys.has('d')};
+addEventListener('keydown',e=>{if(G.state!=='play')return;if(e.code==='Space'){e.preventDefault();if(!e.repeat)P.buf=.13}if(e.code==='Escape')stop();if(K[e.code]){e.preventDefault();keys.add(K[e.code]);kb()}});
+addEventListener('keyup',e=>{if(K[e.code]&&keys.delete(K[e.code]))kb()});
+addEventListener('blur',()=>{keys.clear()});
+Object.assign(self.tower,{play,menu,hud,fx,quality});
+const paint=()=>gfx?.paint(HATS[save.hat][2]);
+$('ql').onclick=()=>{save.q=((save.q||0)+1)%4;store();quality()};
+(async()=>{try{
+  document.fonts?.load?.('40px "Black Han Sans"','층0123456789').catch(()=>{});
+  const {create}=await import('./gfx.js');
+  gfx=await create({G,P,cam,live,ballPos,rng,calm,lost:()=>{save.q=3;store();fail('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 가벼운 그래픽으로 다시 시작해요.')}},$('cv'),p=>$('bar').style.width=p*100+'%');
+  quality();paint();menu();gfx.draw(.016);$('load').hidden=true;requestAnimationFrame(loop);self.tower.ready=true;
+}catch(e){console.error(e);fail('그래픽을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.')}})();
+}
+</script>
+</body></html>
