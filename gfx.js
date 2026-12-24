@@ -16,8 +16,22 @@ C.fog_fragment=`#ifdef USE_FOG
 {float fd=length(vFP);vec3 wd=(vec4(vFP/fd,0.)*viewMatrix).xyz;gl_FragColor.rgb=mix(gl_FragColor.rgb,airlight(fogColor,wd),fogAmt(fogNear,fogFar,cameraPosition.y,wd.y,fd));}
 #endif`;
 
+/* 눈: SNOW0 높이부터 쌓이기 시작해 SNOW1에서 가득. 위를 보는 면에만 쌓인다 */
+export const SNOW0=33,SNOW1=52;
+C.normal_fragment_maps+=`
+#if defined(USE_FOG) && !defined(USE_COLOR)
+{float wy=cameraPosition.y+(vec4(vFP,0.)*viewMatrix).y,hs=smoothstep(${SNOW0}.,${SNOW1}.,wy);
+ if(hs>0.){float up=(vec4(nonPerturbedNormal,0.)*viewMatrix).y,nz=.5;
+ #ifdef USE_MAP
+  nz=dot(texture2D(map,vMapUv*.31+.17).rgb,vec3(.33));nz=clamp(nz*2.2,0.,1.)*.55+.45*(sin(vMapUv.x*5.1+sin(vMapUv.y*3.7))*.5+.5);
+ #endif
+  float k=smoothstep(.45,.85,up)*smoothstep(1.02-hs*1.02,1.30-hs*1.02,1.-nz*.72+.06);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.90,.96),k*.94);roughnessFactor=mix(roughnessFactor,.72,k);metalnessFactor*=1.-k;normal=normalize(mix(normal,nonPerturbedNormal,k*.65));}}
+#endif
+`;
+
 export async function create(S,cv,onP){
-const {G,P,cam,live,ballPos,rng,calm}=S;
+const {WIND,G,P,cam,live,ballPos,rng,calm}=S;
 const ren=new T.WebGLRenderer({canvas:cv,antialias:false,powerPreference:'high-performance',stencil:false,depth:false});
 ren.toneMapping=T.NoToneMapping;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.info.autoReset=false;
 const sc=new T.Scene(),cm=new T.PerspectiveCamera(60,1,.12,1100);
@@ -78,6 +92,7 @@ const PAL=[ // 아침 안개, 구름 위 맑음, 노을, 푸른 저녁
  {t:[1.35,1.4,1.5],s:[1,.88,.72],i:11,D:.004,K:.0006,f:[.62,.74,.90],e:1.12,w:4},
  {t:[1.75,1.12,.78],s:[1,.58,.28],i:11,D:.005,K:.0009,f:[1.05,.62,.38],e:1.08,w:12},
  {t:[.50,.62,1.05],s:[.66,.74,1],i:3.2,D:.005,K:.0011,f:[.20,.27,.46],e:1.65,w:30}];
+const fogW=g=>{if(g<.01)return;const c=U.fogC.value,l=c.r*.3+c.g*.5+c.b*.2,k=min(1,g*.85);c.lerp(new T.Color(l*.44,l*.50,l*.60),k);sc.fog.color.copy(c);sun.intensity*=1-.72*k;U.sunC.value.multiplyScalar(1-.8*k)};
 let expo=1;const lerp3=(o,a,b,f)=>o.setRGB(mix(a[0],b[0],f),mix(a[1],b[1],f),mix(a[2],b[2],f));
 function mood(y){const k=y/46,i=floor(k),f=clamp((k-i-.5)/.5,0,1),a=PAL[i%4],b=PAL[(i+1)%4];
   lerp3(U.tint.value,a.t,b.t,f);lerp3(U.fogC.value,a.f,b.f,f);lerp3(sun.color,a.s,b.s,f);sun.intensity=mix(a.i,b.i,f);U.sunC.value.copy(sun.color).multiplyScalar(sun.intensity*.24);
@@ -207,6 +222,7 @@ const kid=new T.Group();kid.scale.setScalar(1.06);man.add(kid);kid.add(bones[0])
 let air_=0,mv_=0,lookT=0;
 function pose(dt){const play=G.state==='play',v=play?hypot(P.vx,P.vz):0,air=play&&!P.on&&P.air>.05?1:0,r_=clamp(v/5.6,0,1);P.run+=dt*v*2.55;
   air_=mix(air_,air,min(1,dt*13));mv_=mix(mv_,r_,min(1,dt*10));const a=air_,g=1-a,r=mv_*g,ph=P.run,s=sin(ph),c=cos(ph),t=G.t,up=P.vy>0?1:clamp(1+P.vy/14,0,1),id=(1-mv_)*g,kn=P.knock?1:0;
+  {const k=G.state==='play'?WIND.k*.26:0,cy=cos(P.yaw),sy=sin(P.yaw),fw=WIND.dx*sy+WIND.dz*cy,sd=WIND.dx*cy-WIND.dz*sy;kid.rotation.x=mix(kid.rotation.x,-fw*k,min(1,dt*6));kid.rotation.z=mix(kid.rotation.z,sd*k,min(1,dt*6))}
   const R=(i,x,y=0,z=0)=>bones[i].rotation.set(x,y,z);
   // 다리: 앞으로 뻗을 때 펴고 뒤로 찰 때 접는다
   const leg=(h,s1,c1,sd)=>{const th=-s1*.92*r-.10*r,k=(.18+max(0,c1)*1.55)*r;R(h,mix(th,sd>0?-1.15*up-.25:.30+.25*(1-up),a)-P.land*1.9,0,sd*.03+sd*.05*a);R(h+1,mix(k,sd>0?1.35*up+.35:.95*up+.45,a)+P.land*3.8);R(h+2,mix((-.1+max(0,-c1)*.35-max(0,c1)*.1)*r,.45*up,a)-P.land*1.9)};
@@ -229,6 +245,14 @@ function parts(dt){for(let i=0;i<NP;i++){const q=pv[i];if(q.l<=0){pa[i*4+1]=0;co
 const moM=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{t:U.time,h:ptM.uniforms.h,c:{value:new T.Vector3()},sunC:U.sunC},vertexShader:'uniform float t,h;uniform vec3 c;varying float a;void main(){vec3 p=position+vec3(sin(t*.3+position.y*9.),t*.02,cos(t*.23+position.x*7.))*.05+vec3(t*.03,0.,t*.02);p=c+(fract(p-c/9.)-.5)*9.;vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;float d=-q.z;a=smoothstep(.4,1.5,d)*smoothstep(5.,2.,d);gl_PointSize=clamp(.012*h/d,1.,9.);}',
  fragmentShader:'varying float a;uniform vec3 sunC;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(sunC*.45,a*.5*smoothstep(1.,.1,r));}'});
 {const g=new T.BufferGeometry(),a=new Float32Array(540).map(()=>random());g.setAttribute('position',new T.BufferAttribute(a,3));const o=new T.Points(g,moM);o.frustumCulled=false;o.renderOrder=13;sc.add(o)}
+
+/* ---- 내리는 눈 ---- */
+const snM=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:U.time,h:ptM.uniforms.h,c:moM.uniforms.c,n:{value:0},w:{value:new T.Vector3()},v:{value:new T.Vector3()},g:{value:0},fogC:U.fogC,sunC:U.sunC},
+ vertexShader:`attribute float k;uniform float t,h,n;uniform vec3 c,w,v;uniform float g;varying float a;varying vec3 sd;void main(){float S=13.,f=.8+k*.7;vec3 p=position*S+vec3(t*.75+sin(t*f+k*40.)*.35,-t*(1.1+k*.9),t*.35+cos(t*f*.8+k*70.)*.35);
+  p+=w*(.8+.4*fract(k*5.3));p=c+(fract((p-c)/S)-.5)*S;vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;float d=max(-q.z,.01);a=step(fract(k*7.13),n)*smoothstep(.5,1.6,d)*smoothstep(6.6,5.2,d)*.9;float sz=clamp((.030+.034*fract(k*3.7))*h/d,2.,h*.020);
+  vec2 m=(viewMatrix*vec4(v,0.)).xy;float l=length(m);float st=1.+g*4.5*min(1.,l);sd=vec3(l>.01?m/l:vec2(1.,0.),st);gl_PointSize=min(sz*st,h*.075);a*=1.-g*.15;}`,
+ fragmentShader:'varying float a;varying vec3 sd;uniform float g;uniform vec3 fogC,sunC;void main(){vec2 q=(gl_PointCoord-.5)*vec2(2.,-2.);float r=length(vec2(dot(q,sd.xy),dot(q,vec2(-sd.y,sd.x))*sd.z));float e=a*smoothstep(1.,.25,r);if(e<.01)discard;gl_FragColor=vec4(fogC*.75+sunC*.28+.12+g*.45,e*.9);}'});
+const SN=5200,snow=(()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(SN*3).map(()=>random()),3));g.setAttribute('k',new T.BufferAttribute(new Float32Array(SN).map(()=>random()),1));const o=new T.Points(g,snM);o.frustumCulled=false;o.renderOrder=14;sc.add(o);return o})();
 
 /* ---- 후처리 ---- */
 const V='varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',tri=new T.BufferGeometry();tri.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));
@@ -281,7 +305,7 @@ const setQuality=(t,s=1)=>{tier=t;scale=s;size()};
 function slower(){if(scale>.8)scale-=.15;else if(tier>0){tier--;scale=1}else if(scale>.6)scale-=.1;else return false;size();return true}
 
 /* ---- 그리기 ---- */
-let ang0=2.45,fk=0,cd=0;
+let gust=0,ang0=2.45,fk=0,cd=0;
 function draw(dt){const menu=G.state==='menu',live_=G.state!=='pause';U.time.value+=dt;
   for(const q of live.values()){if(!q.g)build(q);const s=q.s;q.g.position.set(q.x,q.y,q.z);if(q.fall>0&&q.fall<.85)q.g.position.y+=sin(q.fall*70)*.016;q.g.visible=q.fall<2.2;
     if(q.bar)q.bar.rotation.y=G.t*s.spin-q.th;if(q.pen)q.pen.rotation.x=-ballPos(q).an;
@@ -295,10 +319,10 @@ function draw(dt){const menu=G.state==='menu',live_=G.state!=='pause';U.time.val
     cd=cd?mix(cd,D,min(1,dt*8)):D;cam.shake=max(0,cam.shake-dt);const j=calm?0:cam.shake*.35,ty=cam.y+1.2,t=U.time.value,h=calm?0:.012;
     cm.position.set(cam.x-fx*cd+(random()-.5)*j+sin(t*.9)*h,max(.4,ty+sin(cam.pitch)*cd+(random()-.5)*j+sin(t*1.3)*h),cam.z-fz*cd);cm.lookAt(cam.x+fx*1.6,ty,cam.z+fz*1.6);
     const f=calm?0:clamp(hypot(P.vx,P.vz)/5.6,0,1)*2.5+clamp(-P.vy-8,0,14)*.7;fk=mix(fk,f,min(1,dt*4));cm.fov=fovB+fk;cm.updateProjectionMatrix()}
-  cm.updateMatrixWorld();const y=menu?5:cam.y,cy=cm.position.y;mood(max(0,y));{const k=exp(-(((cy-CLY-2)/7)**2));U.fogD.value+=k*.22;sc.fog.near=U.fogD.value}skyO.position.copy(cm.position);
+  cm.updateMatrixWorld();const y=menu?5:cam.y,cy=cm.position.y;mood(max(0,y));{const k=exp(-(((cy-CLY-2)/7)**2));U.fogD.value+=k*.22;U.fogK.value+=gust*.034;sc.fog.near=U.fogD.value;sc.fog.far=U.fogK.value;fogW(gust)}skyO.position.copy(cm.position);
   sun.target.position.set(menu?0:cam.x,y+(menu?4:1),menu?0:cam.z);const tex=30/sun.shadow.mapSize.x*4;sun.target.position.set(...sun.target.position.toArray().map(v=>Math.round(v/tex)*tex));sun.position.copy(sun.target.position).addScaledVector(SUN,45);
   placeCore(floor(y/FH));const la=menu?ang0:Math.atan2(P.z,P.x);work.position.set(cos(la)*4,floor(y/FH)*FH+3.9,sin(la)*4);
-  ground.visible=y<190;moM.uniforms.c.value.copy(cm.position);
+  ground.visible=y<190;{const w=snM.uniforms.w.value,b=menu||!WIND.on?0:1;gust=mix(gust,b*(.25+WIND.k),min(1,dt*3));w.x+=WIND.dx*gust*dt*13;w.z+=WIND.dz*gust*dt*13;w.y-=gust*dt*2.5;snM.uniforms.v.value.set(WIND.dx,-.22,WIND.dz);snM.uniforms.g.value=clamp(gust-.2,0,1);const k=clamp((y-SNOW0+5)/18,0,1);snM.uniforms.n.value=k;snow.visible=k>0;snow.geometry.setDrawRange(0,[1800,3400,SN][tier])}moM.uniforms.c.value.copy(cm.position);
   cloud.position.set(cm.position.x,y<96?CLY:y-36,cm.position.z);cloud.visible=cy>CLY-3;
   post()}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();S.lost?.()});
