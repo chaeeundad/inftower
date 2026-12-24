@@ -56,6 +56,8 @@ canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100lvh;displa
 #stick{margin:0 0 -62px -62px}
 #knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#ffffffd9}
 #msg{position:absolute;left:0;right:0;top:23%;text-align:center;font-size:34px;text-shadow:0 2px 14px #0b161d;opacity:0;transition:opacity .3s}
+#wind{position:absolute;top:92px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 16px 7px 10px;border-radius:12px;background:#16262fcc;font-size:17px;white-space:nowrap}#wind svg{width:38px;height:38px;fill:#bfe6ff}
+@media (max-height:480px){#wind{top:14px}}
 #fade{position:fixed;inset:0;background:#e9eef0;opacity:0;pointer-events:none}
 .dlg{position:fixed;inset:0;display:grid;place-items:center;background:#10202a99;padding:20px;overflow:auto}
 .dlg>div{width:100%;max-width:360px;display:grid;gap:10px;text-align:center}
@@ -71,6 +73,7 @@ canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100lvh;displa
   <div class="num" id="tm" style="flex:none"></div>
   <button class="ic" id="snd" aria-label="소리 켜고 끄기"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="wav" d="M17 9a4 4 0 010 6M19.500 6.500a8 8 0 010 11"/></svg></button>
   <button class="ic" id="pau" aria-label="잠깐 멈추기"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
+ <div id="wind" hidden><svg id="arr" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5l14 17h-8v21H18V22h-8z"/></svg><b id="wt"></b></div>
  <div class="num" id="msg" role="status"></div>
  <div id="stick"><div id="knob"></div></div>
  <button id="jump">점프</button>
@@ -151,8 +154,15 @@ const ev=[];  // 소리·효과용 이벤트
 function spawn(i){need(i);const s=specs[i];G.idx=i;windowLive();
   const back=i===0?1.8:0;P.x=cos(s.a)*s.r+sin(s.a)*back;P.z=sin(s.a)*s.r-cos(s.a)*back;P.y=s.y+.02;P.vx=P.vy=P.vz=0;P.on=null;P.air=0;P.knock=0;
   P.yaw=cam.yaw=atan2(-sin(s.a),cos(s.a));cam.hold=0;cam.snap=true;for(const q of live.values())q.fall=0}
-function begin(mode,seed){for(const q of live.values())if(q.g)dropMesh(q);live.clear();
-  Object.assign(G,{mode,seed,state:'play',t:0,clock:0,left:180,cp:0,idx:0,top:0,maxY:0,nuts:0,falls:0,dead:0});resetGen(seed);spawn(0)}
+function begin(mode,seed,start=0){for(const q of live.values())if(q.g)dropMesh(q);live.clear();
+  Object.assign(G,{mode,seed,state:'play',t:0,clock:0,left:180,cp:0,idx:0,top:0,maxY:0,nuts:0,falls:0,dead:0,snow:0,storm:0,warned:0,start});resetGen(seed);if(start){need(start*(PER+1));G.cp=start*(PER+1);G.top=start}spawn(G.cp);G.base=G.cp}
+
+/* 눈보라: 50층부터. 잠잠함 → 예고 → 돌풍을 되풀이하고 방향은 매번 바뀐다 */
+const STORM=50,WIND={x:0,z:0,k:0,warn:0,on:false,dx:1,dz:0};
+function storm(){const f=G.state==='play'?specs[G.idx].fl:0;WIND.on=f>=STORM;WIND.warn=0;if(!WIND.on){WIND.x=WIND.z=WIND.k=0;return}
+  const T=9.5,n=floor(G.t/T),u=G.t-n*T,a=rng(G.seed+n*911)()*PI*2;WIND.dx=cos(a);WIND.dz=sin(a);
+  const up=clamp((u-5.4)/.7,0,1),dn=clamp((9.3-u)/.7,0,1);WIND.k=up*dn;WIND.warn=u>3.9&&u<9.2?1:0; // 1.5초 전에 예고
+  const p=WIND.k*(G.mode==='easy'?1.25:1.7)*(1+min(.5,(f-STORM)*.02));WIND.x=WIND.dx*p;WIND.z=WIND.dz*p}
 
 function die(){if(G.dead)return;G.dead=.9;G.falls++;ev.push('fall')}
 function step(h){
@@ -161,15 +171,15 @@ function step(h){
     if(q.fall>0){q.fall+=h;if(q.fall>4)q.fall=0}
     poseLive(q,G.t)}
   if(G.state!=='play')return;
-  G.clock+=h;
+  G.clock+=h;storm();
   if(G.mode==='time'){G.left-=h;if(G.left<=0){G.left=0;finish();return}}
-  if(G.dead){const was=G.dead;G.dead-=h;if(was>.45&&G.dead<=.45)spawn(G.mode==='hell'?0:G.cp);if(G.dead<0)G.dead=0;if(was>.45){P.vy-=GRAV*h*.5;P.y+=P.vy*h}return}
+  if(G.dead){const was=G.dead;G.dead-=h;if(was>.45&&G.dead<=.45)spawn(G.mode==='hell'?G.base:G.cp);if(G.dead<0)G.dead=0;if(was>.45){P.vy-=GRAV*h*.5;P.y+=P.vy*h}return}
   // 움직이는 발판에 실려 가기
   if(P.on){P.x+=P.on.x-P.on.px;P.z+=P.on.z-P.on.pz;P.y+=P.on.y-P.on.py}
   const fx=sin(cam.yaw),fz=cos(cam.yaw);let wx=fx*inp.y-fz*inp.x,wz=fz*inp.y+fx*inp.x;
   const m=hypot(wx,wz);if(m>1){wx/=m;wz/=m}
   P.knock=max(0,P.knock-h);
-  const ac=(P.on?55:30)*(P.knock?.12:1)*h,dx=wx*SPEED-P.vx,dz=wz*SPEED-P.vz,dl=hypot(dx,dz);
+  const ac=(P.on?55:30)*(P.knock?.12:1)*h,dx=wx*SPEED+WIND.x-P.vx,dz=wz*SPEED+WIND.z-P.vz,dl=hypot(dx,dz);
   if(dl>0){const k=min(1,ac/dl);P.vx+=dx*k;P.vz+=dz*k}
   if(m>.1)P.yaw+=angd(atan2(wx,wz),P.yaw)*min(1,h*14);
   P.coy=P.on?.12:max(0,P.coy-h);P.buf=max(0,P.buf-h);P.land=max(0,P.land-h);
@@ -210,14 +220,14 @@ function touch(q){const s=q.s;if(s.cr&&!q.fall){q.fall=.001;ev.push('creak')}
   if(q.i!==G.idx){G.idx=q.i;windowLive()}
   if(s.cp&&q.i>G.cp)G.cp=q.i;
   if(s.cp&&s.fl>G.top){G.top=s.fl;ev.push('floor')}}
-function finish(){G.state='end';const key=save.hat+G.mode,old=save.best[key]||0,m=G.maxY;if(m>old){save.best[key]=m;store()}
+function finish(){G.state='end';const key=save.hat+G.mode,old=save.best[key]||0,m=G.maxY;if(m>old&&!G.start){save.best[key]=m;store()}
   $('ef').textContent=G.top+'층';
-  $('et').textContent=`높이 ${m.toFixed(1)} m · 황금 너트 ${G.nuts}개 · 추락 ${G.falls}번`+(m>old&&old?' · 새 기록!':'');
+  $('et').textContent=`높이 ${m.toFixed(1)} m · 황금 너트 ${G.nuts}개 · 추락 ${G.falls}번`+(m>old&&old&&!G.start?' · 새 기록!':'');
   $('hud').hidden=true;$('end').hidden=false;release();ev.push('floor')}
 
 /* ---------- 그래픽 (gfx.js) ---------- */
 let gfx=null,dropMesh=q=>gfx&&gfx.dropMesh(q),release=()=>{inp.x=inp.y=0};
-self.tower={G,P,cam,inp,live,step,begin,ballPos,ev,goto:spawn,get specs(){return specs},get gfx(){return gfx},frame:(dt=.016)=>gfx.draw(dt)};
+self.tower={WIND,G,P,cam,inp,live,step,begin,ballPos,ev,goto:spawn,get specs(){return specs},get gfx(){return gfx},frame:(dt=.016)=>gfx.draw(dt)};
 const QN=['자동','최고','균형','빠름'];
 function quality(){$('ql').textContent='그래픽: '+QN[save.q||0];if(gfx)gfx.setQuality(save.q?3-save.q:2)}
 let last=0,slow=0,cnt=0;
@@ -238,13 +248,19 @@ const SFX={jump(){puff(900,.16,.5)},step(){puff(500,.09,.7)},thud(){puff(260,.22
 let stepAt=0;
 function fx(){for(const e of ev.splice(0)){if(gfx){if(e==='thud'||e==='jump')gfx.burst(e);if(e==='clang')gfx.burst('spark')}if(ac&&!save.mute)SFX[e]();
     if(e==='floor'&&G.state==='play')say(G.top+'층 도착!');if(e==='nut'&&G.mode==='time')say('+5초');if(e==='clang')try{navigator.vibrate?.(60)}catch(x){}}
-  if(ac&&P.on&&G.state==='play'&&P.run>stepAt+PI){stepAt=P.run;if(!save.mute)puff(P.on.s.k==='beam'||P.on.s.k==='grate'?1400:480,.07,.45)}
-  if(windG)windG.gain.value=.05+min(.12,P.y*.001)+min(.3,max(0,-P.vy-10)*.015)}
+  if(ac&&P.on&&G.state==='play'&&P.run>stepAt+PI){stepAt=P.run;if(!save.mute)P.y>40?puff(2600,.12,.5):puff(P.on.s.k==='beam'||P.on.s.k==='grate'?1400:480,.07,.45)}
+  if(G.state==='play'){if(WIND.on&&!G.storm){G.storm=1;say('눈보라 조심!')}
+    if(WIND.warn&&!G.warned&&ac&&!save.mute)puff(1500,1.6,.8);G.warned=WIND.warn;
+    if(P.y>30&&!G.snow){G.snow=1;if(!G.start)setTimeout(()=>say('눈이 와요!'),1500)}}
+  if(windG)windG.gain.value=.05+(WIND.on?.10+WIND.k*.55:0)+min(.12,P.y*.001)+min(.3,max(0,-P.vy-10)*.015)}
 let sayT;const say=t=>{$('msg').textContent=t;$('msg').style.opacity=1;clearTimeout(sayT);sayT=setTimeout(()=>$('msg').style.opacity=0,1400)};
 
 /* ---------- 화면 ---------- */
+// 주소 끝에 #f50 을 붙이면 50층부터 시작 (연습용, 기록에는 안 남음)
+const SF=clamp(parseInt((location.hash.match(/^#f(\d+)$/)||[])[1])||0,0,300);
 const set=(i,t)=>{const e=$(i);if(e.textContent!==t)e.textContent=t};
-function hud(){set('fl',G.top+'층');set('mt',max(0,P.y).toFixed(0)+' m · 너트 '+G.nuts);
+function hud(){const w=$('wind');w.hidden=!(WIND.warn&&G.state==='play');if(!w.hidden){const f=[sin(cam.yaw),cos(cam.yaw)];$('arr').style.transform=`rotate(${atan2(-WIND.dx*f[1]+WIND.dz*f[0],WIND.dx*f[0]+WIND.dz*f[1])}rad)`;w.style.opacity=.55+.45*WIND.k;set('wt',WIND.k>.05?'눈보라!':'바람이 와요')}
+  set('fl',G.top+'층');set('mt',max(0,P.y).toFixed(0)+' m · 너트 '+G.nuts);
   const s=G.mode==='time'?Math.ceil(G.left):floor(G.clock||0);set('tm',floor(s/60)+':'+String(s%60).padStart(2,'0'));$('tm').style.color=G.mode==='time'&&s<=20?'#ffb27a':'';
   $('fade').style.opacity=G.dead?clamp(1-abs(G.dead-.45)/.4,0,1):0}
 function menu(){G.state='menu';for(const i of['hud','pause','end'])$(i).hidden=true;$('menu').hidden=false;
@@ -254,7 +270,7 @@ function menu(){G.state='menu';for(const i of['hud','pause','end'])$(i).hidden=t
   best()}
 function best(){$('modes').innerHTML=MODES.map(([k,n,d])=>{const m=save.best[save.hat+k];return`<button data-m="${k}"><b>${n}</b><small>${d}</small><i>${m?'최고 '+(+m).toFixed(0)+' m':''}</i></button>`}).join('');
   $('modes').querySelectorAll('button').forEach(b=>b.onclick=()=>play(b.dataset.m,floor(random()*1e9)))}
-function play(m,seed){audio();for(const i of['menu','pause','end'])$(i).hidden=true;$('hud').hidden=false;release();begin(m,seed);stepAt=P.run;say(m==='time'?'3분 안에 높이!':'출발!')}
+function play(m,seed){audio();for(const i of['menu','pause','end'])$(i).hidden=true;$('hud').hidden=false;release();begin(m,seed,SF);stepAt=P.run;say(m==='time'?'3분 안에 높이!':'출발!')}
 const stop=()=>{if(G.state==='play'){G.state='pause';$('pause').hidden=false;release()}};
 $('pau').onclick=stop;$('go').onclick=()=>{G.state='play';$('pause').hidden=true};$('quit').onclick=()=>{$('pause').hidden=true;finish()};
 $('same').onclick=()=>play(G.mode,G.seed);$('fresh').onclick=()=>play(G.mode,floor(random()*1e9));$('home').onclick=menu;
@@ -290,7 +306,7 @@ $('ql').onclick=()=>{save.q=((save.q||0)+1)%4;store();quality()};
 (async()=>{try{
   document.fonts?.load?.('40px "Black Han Sans"','층0123456789').catch(()=>{});
   const {create}=await import('./gfx.js');
-  gfx=await create({G,P,cam,live,ballPos,rng,calm,lost:()=>{save.q=3;store();fail('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 가벼운 그래픽으로 다시 시작해요.')}},$('cv'),p=>$('bar').style.width=p*100+'%');
+  gfx=await create({WIND,G,P,cam,live,ballPos,rng,calm,lost:()=>{save.q=3;store();fail('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 가벼운 그래픽으로 다시 시작해요.')}},$('cv'),p=>$('bar').style.width=p*100+'%');
   quality();paint();menu();gfx.draw(.016);$('load').hidden=true;requestAnimationFrame(loop);self.tower.ready=true;
 }catch(e){console.error(e);fail('그래픽을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.')}})();
 }
