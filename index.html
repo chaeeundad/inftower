@@ -78,7 +78,7 @@ canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100lvh;displa
  <div id="stick"><div id="knob"></div></div>
  <button id="jump">점프</button>
 </div>
-<div class="dlg" id="pause" hidden><div><h2>잠깐 쉬기</h2><p>화면 오른쪽을 밀면 카메라가 돌아가요</p><button id="go">계속하기</button><button id="ql">그래픽: 자동</button><button id="quit">그만하고 기록 보기</button></div></div>
+<div class="dlg" id="pause" hidden><div><h2>잠깐 쉬기</h2><p>화면 오른쪽을 밀면 카메라가 돌아가요</p><button id="go">계속하기</button><button id="mu"></button><button id="ql">그래픽: 자동</button><button id="quit">그만하고 기록 보기</button></div></div>
 <div class="dlg" id="end" hidden><div><h2 id="ef"></h2><p id="et"></p><button id="same">같은 타워 다시 하기</button><button id="fresh">새 타워 짓기</button><button id="home">처음 화면</button></div></div>
 <div id="load"><div class="num">하늘 공사장</div><p>현장을 짓는 중이에요</p><div><i id="bar"></i></div></div>
 <div id="err" hidden><p id="errt"></p></div>
@@ -237,16 +237,17 @@ const loop=t=>{if(self.tower.stop)return;requestAnimationFrame(loop);const raw=(
   fx();gfx.draw(dt);hud()};
 
 /* ---------- 소리 ---------- */
-let ac=null,mas,windG;
+let ac=null,mas,windG,music=null;
 function audio(){if(ac){ac.resume?.();return}try{ac=new(self.AudioContext||self.webkitAudioContext)();mas=ac.createGain();mas.gain.value=save.mute?0:.7;mas.connect(ac.destination);
   const b=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<d.length;i++){l=l*.97+(random()*2-1)*.03;d[i]=l*6}
-  audio.n=b;const s=ac.createBufferSource(),f=ac.createBiquadFilter();s.buffer=b;s.loop=true;f.type='bandpass';f.frequency.value=420;f.Q.value=.6;windG=ac.createGain();windG.gain.value=.05;s.connect(f).connect(windG).connect(mas);s.start()}catch(e){ac=null}}
+  audio.n=b;const s=ac.createBufferSource(),f=ac.createBiquadFilter();s.buffer=b;s.loop=true;f.type='bandpass';f.frequency.value=420;f.Q.value=.6;windG=ac.createGain();windG.gain.value=.05;s.connect(f).connect(windG).connect(mas);s.start();
+  import('./music.js').then(m=>{music=m.createMusic(ac,mas)}).catch(()=>{})}catch(e){ac=null}}
 function tone(f,t0,d,g,type='sine',f2){const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+t0;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(mas);o.start(t);o.stop(t+d)}
 function puff(f,d,g){const s=ac.createBufferSource(),q=ac.createBiquadFilter(),a=ac.createGain(),t=ac.currentTime;s.buffer=audio.n;q.type='lowpass';q.frequency.value=f;a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(q).connect(a).connect(mas);s.start(t,random()*2,d)}
 const SFX={jump(){puff(900,.16,.5)},step(){puff(500,.09,.7)},thud(){puff(260,.22,1.4);tone(80,0,.15,.3,'sine',45)},clang(){for(const f of[310,742,1130,1890])tone(f,0,.6,.12)},creak(){tone(190,0,.28,.07,'sawtooth',120)},
  nut(){tone(1180,0,.18,.2);tone(1770,.08,.35,.2)},floor(){[523,659,784,1046].forEach((f,i)=>tone(f,i*.09,.4,.18,'triangle'))},fall(){puff(700,.8,.9)}};
 let stepAt=0;
-function fx(){for(const e of ev.splice(0)){if(gfx){if(e==='thud'||e==='jump')gfx.burst(e);if(e==='clang')gfx.burst('spark')}if(ac&&!save.mute)SFX[e]();
+function fx(){if(music)music.tick({on:!save.nomusic&&!save.mute,quiet:G.state==='pause',storm:WIND.k,level:P.y>76?2:P.y>30?1:0,hurry:G.mode==='time'&&G.state==='play'&&G.left<=20});for(const e of ev.splice(0)){if(gfx){if(e==='thud'||e==='jump')gfx.burst(e);if(e==='clang')gfx.burst('spark')}if(ac&&!save.mute)SFX[e]();
     if(e==='floor'&&G.state==='play')say(G.top+'층 도착!');if(e==='nut'&&G.mode==='time')say('+5초');if(e==='clang')try{navigator.vibrate?.(60)}catch(x){}}
   if(ac&&P.on&&G.state==='play'&&P.run>stepAt+PI){stepAt=P.run;if(!save.mute)P.y>40?puff(2600,.12,.5):puff(P.on.s.k==='beam'||P.on.s.k==='grate'?1400:480,.07,.45)}
   if(G.state==='play'){if(WIND.on&&!G.storm){G.storm=1;say('눈보라 조심!')}
@@ -302,6 +303,7 @@ addEventListener('keyup',e=>{if(K[e.code]&&keys.delete(K[e.code]))kb()});
 addEventListener('blur',()=>{keys.clear()});
 Object.assign(self.tower,{play,menu,hud,fx,quality});
 const paint=()=>gfx?.paint(HATS[save.hat][2]);
+const mu=()=>$('mu').textContent='배경음악: '+(save.nomusic?'꺼짐':'켜짐');mu();$('mu').onclick=()=>{save.nomusic=!save.nomusic;store();mu()};
 $('ql').onclick=()=>{save.q=((save.q||0)+1)%4;store();quality()};
 (async()=>{try{
   document.fonts?.load?.('40px "Black Han Sans"','층0123456789').catch(()=>{});
